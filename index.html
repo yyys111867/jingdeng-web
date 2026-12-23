@@ -1,220 +1,234 @@
 <!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>井灯 · 潮回 · 六井篇</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#081420">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<title>井灯 · 潮回 · 六井篇</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23081420'/%3E%3Cpath d='M8 2l4 6-4 6-4-6z' fill='%23ffc567'/%3E%3C/svg%3E">
+<style>
+:root { --gold:#ffc567; --aqua:#5ff6d7; --pale:#f5e8c9; --muted:#a5bec3; --ink:#081420; --red:#ff836a; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#050b14; color:#e8f1f2;
+  touch-action:none; overscroll-behavior:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC","Hiragino Sans GB",system-ui,sans-serif; }
+#app { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#stage-wrap { flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; }
+#game-shell { position:relative; aspect-ratio:480/270; height:100%; width:auto; max-width:100%; max-height:100%; background:#081420; }
+canvas#game { display:block; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; touch-action:none; outline:none; }
+/* 屏幕比 16:9 更“竖”时（手机竖屏、4:3 平板）：画布宽铺满，自动高度，触控区落在画布下方/下方空白区 */
+@media (max-aspect-ratio: 16/9) {
+  #stage-wrap { flex:0 0 auto; }
+  #game-shell { width:100%; height:auto; }
 }
+#loading { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+  background:#081420; z-index:5; transition:opacity .25s ease; }
+#loading.hidden { opacity:0; visibility:hidden; pointer-events:none; }
+.load-title { font-size:26px; font-weight:900; letter-spacing:10px; color:rgba(255,197,103,.92); text-shadow:0 2px 0 #000; }
+.load-sub { font-size:12px; letter-spacing:4px; color:rgba(165,190,195,.8); }
 
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
+/* ---------- 触屏虚拟按键（仅 body.touch 时显示） ---------- */
+#touch-ui, #menu-ui, #top-ui { display:none; }
+#touch-ui { position:fixed; inset:0; z-index:20; pointer-events:none; }
+body.touch #top-ui { display:flex; }
+body.touch[data-mode="play"] #touch-ui { display:block; }
+body.touch[data-mode="menu"] #menu-ui, body.touch[data-mode="paused"] #menu-ui { display:flex; }
+body.touch[data-mode="paused"] [data-zone="pause"], body.touch[data-mode="menu"] [data-zone="pause"] { display:none; }
+
+.tbtn { pointer-events:auto; display:flex; align-items:center; justify-content:center; margin:0; padding:0;
+  background:rgba(8,20,32,.5); border:2px solid rgba(95,246,215,.55); color:var(--pale); border-radius:12px;
+  font-family:inherit; font-weight:800; line-height:1; box-shadow:0 2px 0 rgba(0,0,0,.45);
+  touch-action:none; cursor:pointer; user-select:none; -webkit-user-select:none;
+  transition:transform .05s ease, background .08s ease, border-color .08s ease; }
+.tbtn.pressed { background:rgba(95,246,215,.32); border-color:var(--pale); transform:scale(.93); }
+.zone { position:absolute; pointer-events:none; }
+.left-zone { left:max(12px, env(safe-area-inset-left)); bottom:max(10px, env(safe-area-inset-bottom)); display:flex; gap:10px; align-items:flex-end; }
+.right-zone { right:max(12px, env(safe-area-inset-right)); bottom:max(10px, env(safe-area-inset-bottom));
+  display:grid; grid-template-areas:"fly down" "act jump"; gap:8px; align-items:end; justify-items:center; }
+[data-zone="fly"] { grid-area:fly; } [data-zone="down"] { grid-area:down; }
+[data-zone="act"] { grid-area:act; } [data-zone="jump"] { grid-area:jump; }
+.dir { width:62px; height:56px; }
+.small { width:48px; height:44px; font-size:14px; }
+.mid { width:62px; height:54px; font-size:18px; }
+.jump { width:74px; height:74px; border-radius:50%; font-size:21px; border-color:rgba(255,197,103,.72); color:var(--gold); background:rgba(8,20,32,.55); }
+.jump.pressed { background:rgba(255,197,103,.30); border-color:var(--pale); }
+.tri { display:block; width:0; height:0; border-top:8px solid transparent; border-bottom:8px solid transparent; }
+.tri-l { border-right:12px solid var(--aqua); }
+.tri-r { border-left:12px solid var(--aqua); }
+
+/* 菜单动作按钮（暂停 / 结算时显示） */
+#menu-ui { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:max(14px, env(safe-area-inset-bottom));
+  z-index:21; gap:10px; align-items:center; pointer-events:none; }
+#menu-ui .wide { min-width:92px; height:52px; padding:0 16px; font-size:16px; border-radius:12px; }
+#menu-ui .primary { border-color:rgba(255,197,103,.85); color:var(--gold); background:rgba(255,197,103,.14); }
+#menu-ui .primary.pressed { background:rgba(255,197,103,.3); }
+
+/* 右上角：全屏 / 暂停 */
+#top-ui { position:fixed; top:max(8px, env(safe-area-inset-top)); right:max(10px, env(safe-area-inset-right));
+  z-index:22; gap:8px; align-items:center; pointer-events:none; }
+.tbtn.mini { height:36px; padding:0 10px; font-size:13px; border-radius:9px; background:rgba(8,20,32,.45);
+  border-color:rgba(165,190,195,.45); color:var(--pale); }
+.tbtn.mini.icon { width:42px; padding:0; }
+.pbar { display:flex; gap:4px; }
+.pbar i { display:block; width:4px; height:14px; background:var(--pale); border-radius:1px; }
+
+/* 手机横屏（矮屏）：按键略收小 */
+@media (orientation:landscape) and (max-height:430px) {
+  .dir { width:56px; height:50px; }
+  .small { width:44px; height:38px; font-size:12px; }
+  .mid { width:56px; height:48px; font-size:16px; }
+  .jump { width:66px; height:66px; font-size:19px; }
+  .tri { border-top-width:7px; border-bottom-width:7px; }
+  .tri-l { border-right-width:10px; } .tri-r { border-left-width:10px; }
+  .left-zone { left:max(10px, env(safe-area-inset-left)); bottom:max(8px, env(safe-area-inset-bottom)); gap:8px; }
+  .right-zone { right:max(10px, env(safe-area-inset-right)); bottom:max(8px, env(safe-area-inset-bottom)); gap:6px; }
+  #menu-ui { right:max(12px, env(safe-area-inset-right)); bottom:max(10px, env(safe-area-inset-bottom)); gap:8px; }
+  #menu-ui .wide { min-width:76px; height:44px; padding:0 12px; font-size:14px; }
+  .tbtn.mini { height:32px; padding:0 8px; font-size:12px; }
+  .tbtn.mini.icon { width:38px; }
 }
-
-#canvas {
-	display: block;
+/* 平板（横屏大屏）：按键放大，离边更远 */
+@media (orientation:landscape) and (min-width:768px) and (min-height:500px) {
+  .dir { width:94px; height:84px; border-radius:16px; }
+  .tri { border-top-width:11px; border-bottom-width:11px; }
+  .tri-l { border-right-width:16px; } .tri-r { border-left-width:16px; }
+  .small { width:70px; height:60px; font-size:17px; }
+  .mid { width:90px; height:76px; font-size:22px; }
+  .jump { width:108px; height:108px; font-size:28px; }
+  .left-zone { left:max(26px, env(safe-area-inset-left)); bottom:max(24px, env(safe-area-inset-bottom)); gap:16px; }
+  .right-zone { right:max(28px, env(safe-area-inset-right)); bottom:max(24px, env(safe-area-inset-bottom)); gap:12px; }
+  #menu-ui { right:max(28px, env(safe-area-inset-right)); bottom:max(24px, env(safe-area-inset-bottom)); gap:14px; }
+  #menu-ui .wide { min-width:126px; height:68px; font-size:20px; border-radius:16px; }
+  .tbtn.mini { height:48px; padding:0 14px; font-size:16px; border-radius:12px; }
+  .tbtn.mini.icon { width:56px; }
+  .pbar i { width:5px; height:19px; }
 }
-
-#canvas:focus {
-	outline: none;
+/* 竖屏触屏：画布下方居中放 全屏/暂停，再放方向/动作键，别沉到屏幕最底、也不遮 HUD */
+@media (orientation:portrait) {
+  body.touch #top-ui { top:calc(56.25vw + 12px + env(safe-area-inset-top)); right:auto; left:50%; transform:translateX(-50%); }
+  body.touch .left-zone, body.touch .right-zone { bottom:auto; top:calc(56.25vw + 68px + env(safe-area-inset-top)); }
+  body.touch #menu-ui { bottom:auto; top:calc(56.25vw + 68px + env(safe-area-inset-top)); }
 }
+</style>
+</head>
+<body data-mode="play">
+<div id="app">
+  <div id="stage-wrap">
+    <div id="game-shell">
+      <canvas id="game" width="480" height="270">你的浏览器不支持 Canvas。</canvas>
+      <div id="loading">
+        <div class="load-title">井 灯</div>
+        <div class="load-sub">加载中…</div>
+      </div>
+    </div>
+  </div>
+</div>
 
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
+<div id="touch-ui">
+  <div class="zone left-zone">
+    <button class="tbtn dir" data-zone="left" type="button" aria-label="左"><span class="tri tri-l"></span></button>
+    <button class="tbtn dir" data-zone="right" type="button" aria-label="右"><span class="tri tri-r"></span></button>
+  </div>
+  <div class="zone right-zone">
+    <button class="tbtn small" data-zone="fly" type="button">飞</button>
+    <button class="tbtn small" data-zone="down" type="button">下</button>
+    <button class="tbtn mid" data-zone="act" type="button">取</button>
+    <button class="tbtn jump" data-zone="jump" type="button">跳</button>
+  </div>
+</div>
 
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
+<div id="menu-ui">
+  <button class="tbtn wide" data-zone="m_retry" type="button">重试</button>
+  <button class="tbtn wide" data-zone="m_menu" id="m_menu_btn" type="button">选关</button>
+  <button class="tbtn wide primary" data-zone="m_continue" type="button">继续</button>
+</div>
 
-#status {
-	background-color: #242424;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
+<div id="top-ui">
+  <button id="fs-btn" class="tbtn mini" type="button">全屏</button>
+  <button class="tbtn mini icon" data-zone="pause" type="button" aria-label="暂停"><span class="pbar"><i></i><i></i></span></button>
+</div>
 
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1167472,"index.wasm":37700666},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
+<script src="js/dive.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+<script>
 (function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
+  var body = document.body;
+  var touch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window);
+  function setTouch(on) {
+    touch = on;
+    body.classList.toggle('touch', on);
+  }
+  setTouch(touch);
+  window.addEventListener('touchstart', function () { if (!touch) setTouch(true); }, { passive: true });
+  window.addEventListener('keydown', function () { if (touch) setTouch(false); }, true);
 
-	let initializing = true;
-	let statusMode = '';
+  document.querySelectorAll('[data-zone]').forEach(function (el) {
+    var zone = el.dataset.zone;
+    var pid = null;
+    function down(e) {
+      if (pid !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pid = e.pointerId;
+      el.classList.add('pressed');
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      if (window.__jdPress) window.__jdPress(zone);
+    }
+    function up(e) {
+      if (pid === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== pid) return;
+      pid = null;
+      el.classList.remove('pressed');
+      if (window.__jdRelease) window.__jdRelease(zone);
+    }
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
 
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function lockLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (err) {}
+  }
+  function toggleFs() {
+    var de = document.documentElement;
+    if (isFs()) {
+      (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+      return;
+    }
+    var req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (req) {
+      try {
+        var p = req.call(de, { navigationUI: 'hide' });
+        if (p && p.catch) p.catch(function () {});
+      } catch (err) {}
+    }
+    lockLandscape();
+  }
+  var fsBtn = document.getElementById('fs-btn');
+  if (fsBtn) fsBtn.addEventListener('click', function (e) { e.preventDefault(); toggleFs(); });
 
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+  // 触屏首次点画布 → 自动进入全屏（隐藏浏览器地址栏），只自动一次
+  var autoFsDone = false;
+  var canvas = document.getElementById('game');
+  canvas.addEventListener('pointerdown', function () {
+    if (!touch || autoFsDone) return;
+    autoFsDone = true;
+    if (!isFs()) toggleFs();
+  });
+})();
+</script>
+</body>
 </html>
-
